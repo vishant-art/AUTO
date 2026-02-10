@@ -1,0 +1,494 @@
+{
+  "name": "Scriptwriting Agent - Concept Approval & Script Development",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "concept-approval",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "b2c3d4e5-2222-4000-b000-000000000001",
+      "name": "Concept Approval Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 340],
+      "webhookId": "concept-approval"
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "duplicateItem": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "field-client-email",
+              "name": "clientEmail",
+              "value": "={{ $json.query.clientEmail }}",
+              "type": "string"
+            },
+            {
+              "id": "field-brand-name",
+              "name": "brandName",
+              "value": "={{ $json.query.brandName }}",
+              "type": "string"
+            },
+            {
+              "id": "field-approved-concept",
+              "name": "approvedConcept",
+              "value": "={{ $json.query.approvedConcept }}",
+              "type": "string"
+            },
+            {
+              "id": "field-action",
+              "name": "action",
+              "value": "={{ $json.query.action }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b2c3d4e5-2222-4000-b000-000000000002",
+      "name": "Extract Approval Data",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [480, 340]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "condition-approve",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "approve",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b2c3d4e5-2222-4000-b000-000000000003",
+      "name": "Is Approved?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [720, 340]
+    },
+    {
+      "parameters": {
+        "operation": "search",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEETS_SPREADSHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Clients",
+          "mode": "name"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "clientEmail",
+              "lookupValue": "={{ $json.clientEmail }}"
+            },
+            {
+              "lookupColumn": "brandName",
+              "lookupValue": "={{ $json.brandName }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b2c3d4e5-2222-4000-b000-000000000004",
+      "name": "Get Client Brand Data",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [960, 240]
+    },
+    {
+      "parameters": {
+        "operation": "search",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEETS_SPREADSHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Concepts",
+          "mode": "name"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "clientEmail",
+              "lookupValue": "={{ $('Extract Approval Data').first().json.clientEmail }}"
+            },
+            {
+              "lookupColumn": "brandName",
+              "lookupValue": "={{ $('Extract Approval Data').first().json.brandName }}"
+            }
+          ]
+        },
+        "options": {
+          "returnAllMatches": true
+        }
+      },
+      "id": "b2c3d4e5-2222-4000-b000-000000000005",
+      "name": "Get Previously Generated Concepts",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [960, 420]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Merge client data + concepts + approval info\nconst approvalData = $('Extract Approval Data').first().json;\nconst clientData = $('Get Client Brand Data').first().json;\nconst conceptsData = $('Get Previously Generated Concepts').first().json;\n\nconst approvedConceptNum = approvalData.approvedConcept;\nconst allConcepts = conceptsData.concepts || '';\n\nconst prompt = `You are an elite video production scriptwriter at a top creative agency.\nYou have been given an approved video concept for a brand. Your job is to develop a COMPLETE, \nPRODUCTION-READY script with detailed shooting directions and video editing instructions.\n\n## BRAND INFORMATION\n- **Brand Name:** ${clientData.brandName || approvalData.brandName}\n- **Industry:** ${clientData.industry || 'N/A'}\n- **Target Audience:** ${clientData.targetAudience || 'N/A'}\n- **Brand Voice:** ${clientData.brandVoice || 'N/A'}\n- **Brand Values:** ${clientData.brandValues || 'N/A'}\n- **Target Platforms:** ${clientData.platforms || 'N/A'}\n- **Preferred Video Style:** ${clientData.videoStyle || 'N/A'}\n- **Budget Tier:** ${clientData.budgetTier || 'N/A'}\n\n## ALL GENERATED CONCEPTS\n${allConcepts}\n\n## APPROVED CONCEPT NUMBER: ${approvedConceptNum}\n\n## INSTRUCTIONS\nDevelop a FULL PRODUCTION SCRIPT for the approved Concept #${approvedConceptNum}. \nThe script must include ALL of the following sections:\n\n---\n\n# PRODUCTION SCRIPT: [Concept Title]\n\n## 1. SCRIPT OVERVIEW\n- **Video Title:** [Title]\n- **Duration:** [Exact duration]\n- **Aspect Ratio:** [16:9 / 9:16 / 1:1 based on platform]\n- **Platform(s):** [Target platforms]\n- **Tone:** [Emotional tone]\n- **Music Direction:** [Genre, tempo, mood of background music]\n\n## 2. SCENE-BY-SCENE SCRIPT\nFor EACH scene, provide:\n\n### Scene [Number] — [Scene Title] (Timestamp: 00:00 - 00:XX)\n**VISUAL:** [Exact description of what appears on screen]\n**CAMERA:** [Camera angle, movement — e.g., \"Close-up, slow dolly in\", \"Wide establishing shot\", \"Handheld POV\"]\n**DIALOGUE/VO:** [Exact spoken words, if any]\n**TEXT ON SCREEN:** [Any text overlays, captions, titles]\n**SFX:** [Sound effects needed]\n**TRANSITION:** [How this scene transitions to the next — cut, dissolve, swipe, etc.]\n\n## 3. SHOOTING DIRECTIONS\n- **Location(s):** [Specific location requirements and setup notes]\n- **Talent:** [Number of people needed, descriptions, wardrobe notes]\n- **Props:** [List of all required props]\n- **Lighting Setup:** [Key, fill, back light descriptions, natural vs studio]\n- **Camera Equipment:** [Recommended camera, lenses, stabilizers]\n- **Special Requirements:** [Green screen, drone shots, slow motion, etc.]\n- **Shot List Summary:** [Numbered list of every shot needed]\n\n## 4. VIDEO EDITING DIRECTIONS\n- **Editing Style:** [Fast cuts, smooth transitions, jump cuts, etc.]\n- **Color Grading:** [Color palette, mood, LUT suggestions]\n- **Text & Graphics:** [Font style, animation style for text overlays]\n- **Music & Audio:** [Specific music cues, volume levels, audio mixing notes]\n- **Pacing Guide:** [Tempo of edits — fast/medium/slow for each section]\n- **B-Roll Needs:** [Any supplementary footage needed]\n- **Export Settings:** [Resolution, frame rate, codec for each platform]\n\n## 5. PRODUCTION NOTES\n- **Estimated Shoot Duration:** [How long the shoot will take]\n- **Post-Production Notes:** [Special editing techniques, VFX needed]\n- **Brand Compliance:** [Key brand guidelines to follow during production]\n- **Deliverables:** [List of final files to deliver — main video, cutdowns, stills]\n\n---\n\nBe extremely detailed and specific. This script should be ready to hand to a production \nteam and they should be able to execute it without any additional briefing.`;\n\nreturn [{\n  json: {\n    ...approvalData,\n    clientName: clientData.clientName || 'Client',\n    brandData: clientData,\n    concepts: allConcepts,\n    approvedConceptNum,\n    scriptPrompt: prompt\n  }\n}];"
+      },
+      "id": "b2c3d4e5-2222-4000-b000-000000000006",
+      "name": "Prepare Script Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1200, 340]
+    },
+    {
+      "parameters": {
+        "resource": "chat",
+        "model": "gpt-4",
+        "messages": {
+          "values": [
+            {
+              "content": "={{ $json.scriptPrompt }}"
+            }
+          ]
+        },
+        "options": {
+          "temperature": 0.7,
+          "maxTokens": 8000
+        }
+      },
+      "id": "b2c3d4e5-2222-4000-b000-000000000007",
+      "name": "Generate Script (OpenAI)",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.6,
+      "position": [1440, 340]
+    },
+    {
+      "parameters": {
+        "jsCode": "const inputData = $('Prepare Script Prompt').first().json;\nconst aiResponse = $('Generate Script (OpenAI)').first().json;\n\nconst script = aiResponse.message?.content || aiResponse.text || aiResponse.choices?.[0]?.message?.content || 'Error generating script';\n\nconst emailBody = `\n<div style=\"font-family: Arial, sans-serif; max-width: 900px; margin: 0 auto; padding: 20px;\">\n  <div style=\"background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%); padding: 30px; border-radius: 12px 12px 0 0;\">\n    <h1 style=\"color: white; margin: 0;\">Your Production Script is Ready!</h1>\n    <p style=\"color: rgba(255,255,255,0.9); margin: 10px 0 0 0;\">Brand: ${inputData.brandName} | Concept #${inputData.approvedConceptNum}</p>\n  </div>\n  \n  <div style=\"background: #f8f9fa; padding: 30px; border: 1px solid #e0e0e0;\">\n    <p>Hi ${inputData.clientName},</p>\n    <p>Great choice approving <strong>Concept #${inputData.approvedConceptNum}</strong>! Our AI scriptwriting agent has developed a complete production-ready script with detailed shooting directions and video editing instructions.</p>\n    \n    <div style=\"background: white; padding: 24px; border-radius: 8px; border: 1px solid #e0e0e0; margin: 20px 0; white-space: pre-wrap; font-size: 14px; line-height: 1.6;\">\n${script}\n    </div>\n    \n    <div style=\"background: #e3f2fd; padding: 20px; border-radius: 8px; margin: 20px 0;\">\n      <h3 style=\"margin: 0 0 8px 0;\">What happens next?</h3>\n      <ol style=\"margin: 0; padding-left: 20px;\">\n        <li>Review the script and provide any feedback</li>\n        <li>Our production team will schedule the shoot</li>\n        <li>Post-production will follow the editing directions</li>\n        <li>Final review and delivery of all assets</li>\n      </ol>\n    </div>\n    \n    <p>Reply to this email with any revisions or questions. We're excited to bring this to life!</p>\n  </div>\n  \n  <div style=\"background: #333; padding: 16px; border-radius: 0 0 12px 12px; text-align: center;\">\n    <p style=\"color: #999; margin: 0; font-size: 12px;\">Powered by Your Agency Scriptwriting Agent</p>\n  </div>\n</div>`;\n\nreturn [{\n  json: {\n    clientName: inputData.clientName,\n    clientEmail: inputData.clientEmail,\n    brandName: inputData.brandName,\n    approvedConcept: inputData.approvedConceptNum,\n    script: script,\n    emailBody: emailBody,\n    completedAt: new Date().toISOString(),\n    status: 'Script Delivered'\n  }\n}];"
+      },
+      "id": "b2c3d4e5-2222-4000-b000-000000000008",
+      "name": "Format Script Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1680, 340]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEETS_SPREADSHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Scripts",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "brandName": "={{ $json.brandName }}",
+            "clientEmail": "={{ $json.clientEmail }}",
+            "approvedConcept": "={{ $json.approvedConcept }}",
+            "script": "={{ $json.script }}",
+            "status": "={{ $json.status }}",
+            "completedAt": "={{ $json.completedAt }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "b2c3d4e5-2222-4000-b000-000000000009",
+      "name": "Log Script to Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [1920, 200]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $env.EMAIL_FROM_ADDRESS || 'scripts@agency.com' }}",
+        "toEmail": "={{ $json.clientEmail }}",
+        "subject": "=Production Script Ready - {{ $json.brandName }} (Concept #{{ $json.approvedConcept }})",
+        "emailType": "html",
+        "html": "={{ $json.emailBody }}",
+        "options": {
+          "replyTo": "={{ $env.EMAIL_FROM_ADDRESS }}"
+        }
+      },
+      "id": "b2c3d4e5-2222-4000-b000-000000000010",
+      "name": "Deliver Script to Client",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [1920, 340],
+      "credentials": {
+        "smtp": {
+          "id": "SMTP_CREDENTIAL_ID",
+          "name": "SMTP Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.SLACK_WEBHOOK_URL }}",
+        "method": "POST",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "text",
+              "value": "=Script delivered for *{{ $json.brandName }}* (Concept #{{ $json.approvedConcept }}). Sent to {{ $json.clientEmail }}."
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b2c3d4e5-2222-4000-b000-000000000011",
+      "name": "Notify Team (Slack)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1920, 480],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "=<html><body style=\"font-family:Arial,sans-serif;display:flex;justify-content:center;align-items:center;min-height:100vh;background:#f0f7f0;\"><div style=\"background:white;padding:40px;border-radius:16px;text-align:center;box-shadow:0 4px 20px rgba(0,0,0,0.1);\"><h1 style=\"color:#4CAF50;\">Concept #{{ $json.approvedConcept }} Approved!</h1><p>Thank you! We're now developing your full production script for <strong>{{ $json.brandName }}</strong>.</p><p>You'll receive the complete script with shooting directions and editing notes via email shortly.</p></div></body></html>",
+        "options": {
+          "responseCode": 200,
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html"
+              }
+            ]
+          }
+        }
+      },
+      "id": "b2c3d4e5-2222-4000-b000-000000000012",
+      "name": "Show Approval Confirmation",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [2160, 340]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "<html><body style=\"font-family:Arial,sans-serif;display:flex;justify-content:center;align-items:center;min-height:100vh;background:#fff8e1;\"><div style=\"background:white;padding:40px;border-radius:16px;text-align:center;box-shadow:0 4px 20px rgba(0,0,0,0.1);\"><h1 style=\"color:#FF9800;\">Revision Requested</h1><p>Thank you for your feedback on <strong>{{ $json.brandName }}</strong> concepts.</p><p>Our team will reach out to discuss revisions shortly.</p></div></body></html>",
+        "options": {
+          "responseCode": 200,
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html"
+              }
+            ]
+          }
+        }
+      },
+      "id": "b2c3d4e5-2222-4000-b000-000000000013",
+      "name": "Show Revision Confirmation",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [960, 560]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.SLACK_WEBHOOK_URL }}",
+        "method": "POST",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "text",
+              "value": "=Revision requested for *{{ $json.brandName }}* concepts by {{ $json.clientEmail }}. Please follow up."
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b2c3d4e5-2222-4000-b000-000000000014",
+      "name": "Notify Team - Revision",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [960, 700],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "content": "## Scriptwriting Agent - Workflow 2\n### Concept Approval & Script Development\n\n**Trigger:** GET webhook at `/webhook/concept-approval`\n(Called from approval buttons in concepts email)\n\n**Flow:**\n- **If Approved:** Fetch brand data → AI generates full production script → Email to client → Log & notify\n- **If Revision:** Show confirmation → Notify team on Slack\n\n**Script includes:**\n- Scene-by-scene script with dialogue\n- Camera angles & shot directions\n- Shooting locations & equipment\n- Video editing directions\n- Color grading & music notes\n- Export settings per platform",
+        "height": 420,
+        "width": 360
+      },
+      "id": "b2c3d4e5-2222-4000-b000-000000000015",
+      "name": "Sticky Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [0, 180]
+    }
+  ],
+  "connections": {
+    "Concept Approval Webhook": {
+      "main": [
+        [
+          {
+            "node": "Extract Approval Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Approval Data": {
+      "main": [
+        [
+          {
+            "node": "Is Approved?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Approved?": {
+      "main": [
+        [
+          {
+            "node": "Get Client Brand Data",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Get Previously Generated Concepts",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Show Revision Confirmation",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Notify Team - Revision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Client Brand Data": {
+      "main": [
+        [
+          {
+            "node": "Prepare Script Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Previously Generated Concepts": {
+      "main": [
+        [
+          {
+            "node": "Prepare Script Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Script Prompt": {
+      "main": [
+        [
+          {
+            "node": "Generate Script (OpenAI)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Script (OpenAI)": {
+      "main": [
+        [
+          {
+            "node": "Format Script Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Script Email": {
+      "main": [
+        [
+          {
+            "node": "Log Script to Sheets",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Deliver Script to Client",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Notify Team (Slack)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Show Approval Confirmation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "1",
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "instanceId": "scriptwriting-agent-v1"
+  },
+  "tags": [
+    {
+      "name": "Scriptwriting Agent"
+    },
+    {
+      "name": "Script Development"
+    }
+  ]
+}

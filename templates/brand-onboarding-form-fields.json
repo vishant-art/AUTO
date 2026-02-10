@@ -1,0 +1,208 @@
+{
+  "formTitle": "Brand Onboarding - Video Scriptwriting",
+  "formDescription": "Complete this form to get started with your video content. Our AI scriptwriting agent will analyze your brand and generate custom video concepts.",
+  "fields": [
+    {
+      "name": "clientName",
+      "label": "Your Name",
+      "type": "text",
+      "required": true,
+      "placeholder": "John Doe"
+    },
+    {
+      "name": "clientEmail",
+      "label": "Email Address",
+      "type": "email",
+      "required": true,
+      "placeholder": "john@company.com"
+    },
+    {
+      "name": "brandName",
+      "label": "Brand Name",
+      "type": "text",
+      "required": true,
+      "placeholder": "Your Brand"
+    },
+    {
+      "name": "industry",
+      "label": "Industry / Niche",
+      "type": "select",
+      "required": true,
+      "options": [
+        "E-commerce / DTC",
+        "SaaS / Technology",
+        "Health & Wellness",
+        "Food & Beverage",
+        "Fashion & Beauty",
+        "Real Estate",
+        "Finance / Fintech",
+        "Education",
+        "Entertainment",
+        "Travel & Hospitality",
+        "Automotive",
+        "Non-Profit",
+        "Other"
+      ]
+    },
+    {
+      "name": "targetAudience",
+      "label": "Target Audience",
+      "type": "textarea",
+      "required": true,
+      "placeholder": "Describe your ideal viewer — age, interests, pain points, where they spend time online...",
+      "helpText": "The more specific, the better our concepts will be."
+    },
+    {
+      "name": "brandVoice",
+      "label": "Brand Voice & Personality",
+      "type": "select",
+      "required": true,
+      "options": [
+        "Professional & Authoritative",
+        "Friendly & Approachable",
+        "Bold & Edgy",
+        "Playful & Fun",
+        "Luxurious & Premium",
+        "Minimalist & Clean",
+        "Inspirational & Motivational",
+        "Educational & Informative",
+        "Quirky & Unconventional"
+      ]
+    },
+    {
+      "name": "brandValues",
+      "label": "Core Brand Values",
+      "type": "textarea",
+      "required": true,
+      "placeholder": "e.g., Innovation, Sustainability, Community, Quality, Transparency..."
+    },
+    {
+      "name": "competitors",
+      "label": "Top 3 Competitors",
+      "type": "textarea",
+      "required": false,
+      "placeholder": "List your main competitors and what you admire or want to differentiate from..."
+    },
+    {
+      "name": "contentGoals",
+      "label": "Content Goals",
+      "type": "multiselect",
+      "required": true,
+      "options": [
+        "Brand Awareness",
+        "Lead Generation",
+        "Product Launch",
+        "Customer Education",
+        "Social Proof / Testimonials",
+        "Engagement & Community",
+        "Direct Sales / Conversions",
+        "Recruitment / Employer Branding"
+      ]
+    },
+    {
+      "name": "platforms",
+      "label": "Target Platforms",
+      "type": "multiselect",
+      "required": true,
+      "options": [
+        "TikTok",
+        "Instagram Reels",
+        "Instagram Stories",
+        "YouTube (Long-form)",
+        "YouTube Shorts",
+        "Facebook",
+        "LinkedIn",
+        "Twitter / X",
+        "Website / Landing Page",
+        "Paid Ads (Meta)",
+        "Paid Ads (Google/YouTube)"
+      ]
+    },
+    {
+      "name": "videoStyle",
+      "label": "Preferred Video Style",
+      "type": "multiselect",
+      "required": true,
+      "options": [
+        "Cinematic / High Production",
+        "UGC (User-Generated Content) Style",
+        "Motion Graphics / Animation",
+        "Talking Head / Presenter",
+        "Documentary / Behind-the-Scenes",
+        "Product Demo / Showcase",
+        "Testimonial / Interview",
+        "Trend-Based / Viral Format",
+        "Stop Motion",
+        "Mixed Media"
+      ]
+    },
+    {
+      "name": "budgetTier",
+      "label": "Production Budget Tier",
+      "type": "select",
+      "required": true,
+      "options": [
+        "Starter (DIY / smartphone production)",
+        "Growth (basic equipment, 1-2 crew)",
+        "Professional (full crew, studio/location)",
+        "Premium (high-end production, multiple locations)",
+        "Enterprise (unlimited, cinematic quality)"
+      ]
+    },
+    {
+      "name": "brandDocUrl",
+      "label": "Brand Document URL",
+      "type": "url",
+      "required": false,
+      "placeholder": "https://docs.google.com/...",
+      "helpText": "Link to your brand guidelines, media kit, or any brand document (Google Doc, PDF, Notion, etc.)"
+    },
+    {
+      "name": "referenceVideos",
+      "label": "Reference Videos",
+      "type": "textarea",
+      "required": false,
+      "placeholder": "Paste links to videos you love or want to emulate...",
+      "helpText": "Share 2-5 video links that represent the style or quality you're aiming for."
+    },
+    {
+      "name": "numberOfConcepts",
+      "label": "Number of Concepts to Generate",
+      "type": "select",
+      "required": false,
+      "options": [
+        "2",
+        "3",
+        "5"
+      ],
+      "defaultValue": "3"
+    },
+    {
+      "name": "additionalNotes",
+      "label": "Additional Notes",
+      "type": "textarea",
+      "required": false,
+      "placeholder": "Anything else we should know? Specific topics, upcoming launches, do's and don'ts..."
+    }
+  ],
+  "webhookEndpoint": "/webhook/client-onboarding",
+  "webhookMethod": "POST",
+  "samplePayload": {
+    "clientName": "Jane Smith",
+    "clientEmail": "jane@coolbrand.com",
+    "brandName": "CoolBrand",
+    "industry": "E-commerce / DTC",
+    "targetAudience": "Women aged 25-35 who are interested in sustainable fashion and shop primarily on Instagram and TikTok",
+    "brandVoice": "Bold & Edgy",
+    "brandValues": "Sustainability, Self-expression, Quality over quantity, Transparency",
+    "competitors": "Reformation, Everlane, Girlfriend Collective",
+    "contentGoals": "Brand Awareness, Direct Sales / Conversions",
+    "platforms": "TikTok, Instagram Reels, Paid Ads (Meta)",
+    "videoStyle": "UGC (User-Generated Content) Style, Cinematic / High Production",
+    "budgetTier": "Professional (full crew, studio/location)",
+    "brandDocUrl": "https://docs.google.com/document/d/example",
+    "referenceVideos": "https://www.tiktok.com/@example/video/1234\nhttps://www.youtube.com/watch?v=example",
+    "numberOfConcepts": 3,
+    "additionalNotes": "We have a new summer collection launching next month. Focus on the sustainability angle."
+  }
+}
