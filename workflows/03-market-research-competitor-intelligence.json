@@ -1,0 +1,381 @@
+{
+  "name": "Scriptwriting Agent - Market Research & Competitor Intelligence",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "market-research",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "c3d4e5f6-3333-4000-c000-000000000001",
+      "name": "Market Research Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 340],
+      "webhookId": "market-research"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 6 * * 1"
+            }
+          ]
+        }
+      },
+      "id": "c3d4e5f6-3333-4000-c000-000000000002",
+      "name": "Weekly Research Cron",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [240, 540]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "duplicateItem": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "field-brand",
+              "name": "brandName",
+              "value": "={{ $json.body?.brandName || $json.brandName || 'All Active Brands' }}",
+              "type": "string"
+            },
+            {
+              "id": "field-industry",
+              "name": "industry",
+              "value": "={{ $json.body?.industry || $json.industry || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "field-competitors",
+              "name": "competitors",
+              "value": "={{ $json.body?.competitors || $json.competitors || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "field-platforms",
+              "name": "platforms",
+              "value": "={{ $json.body?.platforms || $json.platforms || 'Meta,TikTok,YouTube' }}",
+              "type": "string"
+            },
+            {
+              "id": "field-research-type",
+              "name": "researchType",
+              "value": "={{ $json.body?.researchType || 'full' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c3d4e5f6-3333-4000-c000-000000000003",
+      "name": "Normalize Input",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [480, 440]
+    },
+    {
+      "parameters": {
+        "url": "https://ad.meta.com/api/v1/search",
+        "method": "GET",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "search_terms",
+              "value": "={{ $json.competitors }}"
+            },
+            {
+              "name": "ad_type",
+              "value": "VIDEO"
+            },
+            {
+              "name": "ad_active_status",
+              "value": "ACTIVE"
+            },
+            {
+              "name": "ad_delivery_date_min",
+              "value": "={{ $now.minus({days: 90}).toFormat('yyyy-MM-dd') }}"
+            },
+            {
+              "name": "media_type",
+              "value": "video"
+            },
+            {
+              "name": "limit",
+              "value": "50"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c3d4e5f6-3333-4000-c000-000000000004",
+      "name": "Meta Ad Library API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [720, 300],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "url": "https://open.tiktokapis.com/v2/research/adlib/ad/query/",
+        "method": "POST",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "filters",
+              "value": "={{ JSON.stringify({ keyword: $json.competitors, region_code: 'US', ad_published_date_range: { min_date: $now.minus({days: 90}).toFormat('yyyyMMdd'), max_date: $now.toFormat('yyyyMMdd') }}) }}"
+            },
+            {
+              "name": "max_count",
+              "value": "50"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c3d4e5f6-3333-4000-c000-000000000005",
+      "name": "TikTok Ad Library API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [720, 480],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "url": "https://www.googleapis.com/youtube/v3/search",
+        "method": "GET",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "q",
+              "value": "={{ $json.competitors + ' ad' }}"
+            },
+            {
+              "name": "type",
+              "value": "video"
+            },
+            {
+              "name": "videoDuration",
+              "value": "short"
+            },
+            {
+              "name": "order",
+              "value": "viewCount"
+            },
+            {
+              "name": "maxResults",
+              "value": "25"
+            },
+            {
+              "name": "publishedAfter",
+              "value": "={{ $now.minus({days: 90}).toISO() }}"
+            },
+            {
+              "name": "part",
+              "value": "snippet,statistics"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c3d4e5f6-3333-4000-c000-000000000006",
+      "name": "YouTube Data API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [720, 660],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Merge all ad library data into a unified research package\nconst inputData = $('Normalize Input').first().json;\nconst metaAds = $('Meta Ad Library API').first().json;\nconst tiktokAds = $('TikTok Ad Library API').first().json;\nconst youtubeAds = $('YouTube Data API').first().json;\n\n// Normalize ad data from each platform\nconst allAds = {\n  meta: Array.isArray(metaAds?.data) ? metaAds.data.slice(0, 20).map(ad => ({\n    platform: 'Meta',\n    advertiser: ad.page_name || 'Unknown',\n    adText: ad.ad_creative_bodies?.join(' ') || '',\n    impressionsRange: ad.impressions || 'N/A',\n    startDate: ad.ad_delivery_start_time,\n    isActive: ad.ad_delivery_stop_time === null\n  })) : [],\n  tiktok: Array.isArray(tiktokAds?.data?.ads) ? tiktokAds.data.ads.slice(0, 20).map(ad => ({\n    platform: 'TikTok',\n    advertiser: ad.advertiser_name || 'Unknown',\n    adText: ad.ad_text || '',\n    likes: ad.like_count || 0,\n    startDate: ad.first_shown_date\n  })) : [],\n  youtube: Array.isArray(youtubeAds?.items) ? youtubeAds.items.slice(0, 20).map(ad => ({\n    platform: 'YouTube',\n    title: ad.snippet?.title || '',\n    description: ad.snippet?.description || '',\n    viewCount: ad.statistics?.viewCount || 0,\n    channelTitle: ad.snippet?.channelTitle || ''\n  })) : []\n};\n\nconst totalAdsFound = allAds.meta.length + allAds.tiktok.length + allAds.youtube.length;\n\nreturn [{\n  json: {\n    brandName: inputData.brandName,\n    industry: inputData.industry,\n    competitors: inputData.competitors,\n    platforms: inputData.platforms,\n    researchDate: new Date().toISOString(),\n    totalAdsAnalyzed: totalAdsFound,\n    adData: allAds,\n    adDataSummary: JSON.stringify(allAds, null, 2).substring(0, 12000)\n  }\n}];"
+      },
+      "id": "c3d4e5f6-3333-4000-c000-000000000007",
+      "name": "Merge Ad Platform Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [960, 440]
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.first().json;\n\nconst prompt = `You are a world-class performance marketing strategist who has managed $100M+ in ad spend across Meta, TikTok, and YouTube. Analyze the following competitor ad data and produce an actionable intelligence report.\n\n## BRAND CONTEXT\n- Brand: ${data.brandName}\n- Industry: ${data.industry}\n- Competitors Tracked: ${data.competitors}\n- Platforms: ${data.platforms}\n- Total Ads Analyzed: ${data.totalAdsAnalyzed}\n\n## RAW AD DATA\n${data.adDataSummary}\n\n## PRODUCE THIS REPORT:\n\n### 1. COMPETITOR AD STRATEGY ANALYSIS\nFor each major competitor found:\n- What messaging angles are they using?\n- What hooks are they leading with?\n- What CTAs are they driving toward?\n- What creative formats dominate (UGC, studio, motion graphics)?\n- Estimated spend level based on ad volume and duration\n\n### 2. TOP PERFORMING AD PATTERNS\n- What hook structures are being used most? (question, bold claim, pain point, curiosity gap, social proof)\n- What video structures appear (problem-agitate-solve, before/after, testimonial, demo)?\n- What's the average ad duration per platform?\n- What text overlay patterns are used?\n- What music/audio trends appear?\n\n### 3. MARKET GAPS & OPPORTUNITIES\n- What messaging angles are competitors NOT using that could work?\n- What audience segments appear underserved?\n- What platforms are competitors weak on?\n- What content formats are missing from the competitive landscape?\n\n### 4. TREND ANALYSIS\n- Current trending hooks in this industry\n- Emerging creative formats gaining traction\n- Seasonal or timely angles to leverage NOW\n- Platform algorithm shifts affecting ad performance\n\n### 5. STRATEGIC RECOMMENDATIONS\n- Top 5 hook angles to test (with exact hook copy examples)\n- Top 3 script structures to prioritize\n- Platform-specific creative recommendations\n- Budget allocation suggestion per platform based on competitive density\n- Quick-win creative tests to launch this week\n\n### 6. WINNING AD SWIPE FILE\n- List the top 10 strongest ads found with:\n  - Platform, advertiser, key message\n  - Why it likely performs well\n  - How to adapt the approach for our brand\n\nBe extremely specific and actionable. This report drives creative strategy for campaigns spending millions.`;\n\nreturn [{ json: { ...data, analysisPrompt: prompt } }];"
+      },
+      "id": "c3d4e5f6-3333-4000-c000-000000000008",
+      "name": "Build Analysis Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1200, 440]
+    },
+    {
+      "parameters": {
+        "resource": "chat",
+        "model": "gpt-4",
+        "messages": {
+          "values": [
+            {
+              "content": "={{ $json.analysisPrompt }}"
+            }
+          ]
+        },
+        "options": {
+          "temperature": 0.6,
+          "maxTokens": 6000
+        }
+      },
+      "id": "c3d4e5f6-3333-4000-c000-000000000009",
+      "name": "AI Competitor Analysis",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.6,
+      "position": [1440, 440]
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $('Build Analysis Prompt').first().json;\nconst aiResponse = $('AI Competitor Analysis').first().json;\nconst report = aiResponse.message?.content || aiResponse.text || 'Error generating analysis';\n\nreturn [{\n  json: {\n    brandName: data.brandName,\n    industry: data.industry,\n    competitors: data.competitors,\n    researchDate: data.researchDate,\n    totalAdsAnalyzed: data.totalAdsAnalyzed,\n    intelligenceReport: report,\n    status: 'Research Complete'\n  }\n}];"
+      },
+      "id": "c3d4e5f6-3333-4000-c000-000000000010",
+      "name": "Format Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1680, 440]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEETS_SPREADSHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Research",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "brandName": "={{ $json.brandName }}",
+            "researchDate": "={{ $json.researchDate }}",
+            "competitors": "={{ $json.competitors }}",
+            "totalAdsAnalyzed": "={{ $json.totalAdsAnalyzed }}",
+            "report": "={{ $json.intelligenceReport }}",
+            "status": "={{ $json.status }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "c3d4e5f6-3333-4000-c000-000000000011",
+      "name": "Store Research Report",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [1920, 340]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.SLACK_WEBHOOK_URL }}",
+        "method": "POST",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "text",
+              "value": "=New competitor intelligence report ready for *{{ $json.brandName }}*. Analyzed {{ $json.totalAdsAnalyzed }} ads across Meta, TikTok & YouTube. Check the Research sheet for the full report."
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c3d4e5f6-3333-4000-c000-000000000012",
+      "name": "Notify Team",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1920, 540],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"success\": true,\n  \"message\": \"Market research complete for {{ $json.brandName }}\",\n  \"adsAnalyzed\": {{ $json.totalAdsAnalyzed }},\n  \"reportStatus\": \"{{ $json.status }}\"\n}",
+        "options": { "responseCode": 200 }
+      },
+      "id": "c3d4e5f6-3333-4000-c000-000000000013",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [2160, 440]
+    },
+    {
+      "parameters": {
+        "content": "## Workflow 3: Market Research & Competitor Intelligence\n\n**Triggers:**\n- POST webhook (on-demand research)\n- Weekly cron (Monday 6 AM)\n\n**Integrations:**\n- Meta Ad Library API\n- TikTok Commercial Content API\n- YouTube Data API\n\n**Output:**\n- Competitor ad strategy analysis\n- Top performing ad patterns\n- Market gaps & opportunities\n- Trend analysis\n- Winning ad swipe file\n- Strategic recommendations with hook examples",
+        "height": 380,
+        "width": 360
+      },
+      "id": "c3d4e5f6-3333-4000-c000-000000000014",
+      "name": "Sticky Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [0, 180]
+    }
+  ],
+  "connections": {
+    "Market Research Trigger": {
+      "main": [[{ "node": "Normalize Input", "type": "main", "index": 0 }]]
+    },
+    "Weekly Research Cron": {
+      "main": [[{ "node": "Normalize Input", "type": "main", "index": 0 }]]
+    },
+    "Normalize Input": {
+      "main": [[
+        { "node": "Meta Ad Library API", "type": "main", "index": 0 },
+        { "node": "TikTok Ad Library API", "type": "main", "index": 0 },
+        { "node": "YouTube Data API", "type": "main", "index": 0 }
+      ]]
+    },
+    "Meta Ad Library API": {
+      "main": [[{ "node": "Merge Ad Platform Data", "type": "main", "index": 0 }]]
+    },
+    "TikTok Ad Library API": {
+      "main": [[{ "node": "Merge Ad Platform Data", "type": "main", "index": 0 }]]
+    },
+    "YouTube Data API": {
+      "main": [[{ "node": "Merge Ad Platform Data", "type": "main", "index": 0 }]]
+    },
+    "Merge Ad Platform Data": {
+      "main": [[{ "node": "Build Analysis Prompt", "type": "main", "index": 0 }]]
+    },
+    "Build Analysis Prompt": {
+      "main": [[{ "node": "AI Competitor Analysis", "type": "main", "index": 0 }]]
+    },
+    "AI Competitor Analysis": {
+      "main": [[{ "node": "Format Report", "type": "main", "index": 0 }]]
+    },
+    "Format Report": {
+      "main": [[
+        { "node": "Store Research Report", "type": "main", "index": 0 },
+        { "node": "Notify Team", "type": "main", "index": 0 },
+        { "node": "Respond to Webhook", "type": "main", "index": 0 }
+      ]]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "1",
+  "meta": { "instanceId": "scriptwriting-agent-v1" },
+  "tags": [{ "name": "Scriptwriting Agent" }, { "name": "Market Research" }]
+}

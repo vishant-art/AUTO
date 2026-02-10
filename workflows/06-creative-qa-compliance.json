@@ -1,0 +1,209 @@
+{
+  "name": "Scriptwriting Agent - Creative QA, Scoring & Compliance",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "creative-qa",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "f6a7b8c9-6666-4000-f000-000000000001",
+      "name": "Creative QA Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 400],
+      "webhookId": "creative-qa"
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json.body || $input.first().json;\n\nconst qaPrompt = `You are the Head of Creative Quality Assurance at a performance marketing agency that spends $50M+/year on ads. Your job is to review scripts BEFORE they go to production to ensure they will perform AND comply with all platform policies.\n\nReview this script and provide a comprehensive QA report.\n\n## SCRIPT TO REVIEW\n- Brand: ${input.brandName}\n- Variant: ${input.variantName}\n- Platform: ${input.targetPlatform}\n- Duration: ${input.targetDuration}\n- Aspect Ratio: ${input.aspectRatio}\n\n## SCRIPT CONTENT\n${input.script}\n\n## QA SCORECARD\n\nRate each dimension 1-10 and provide specific feedback:\n\n### 1. HOOK STRENGTH (Score: X/10)\n- Does the first 1-3 seconds stop the scroll?\n- Is the hook clear without audio?\n- Would YOU stop scrolling for this?\n- Specific improvement suggestions if < 8/10\n\n### 2. MESSAGE CLARITY (Score: X/10)\n- Can a viewer understand the value prop in 5 seconds?\n- Is the message consistent throughout?\n- Is there a single clear takeaway?\n- Specific improvement suggestions if < 8/10\n\n### 3. PACING & STRUCTURE (Score: X/10)\n- Does pacing match the platform (fast for TikTok, steady for YouTube)?\n- Is there a retention hook at the midpoint?\n- Does energy build toward the CTA?\n- Are there any \"dead spots\" where viewers will drop?\n\n### 4. EMOTIONAL IMPACT (Score: X/10)\n- Does the script trigger a specific emotion?\n- Is the emotion aligned with the desired action (buy, click, sign up)?\n- Is there a \"save-worthy\" or \"share-worthy\" moment?\n\n### 5. CTA EFFECTIVENESS (Score: X/10)\n- Is the CTA clear and specific?\n- Does it create urgency?\n- Does it feel natural (not forced)?\n- Does it match the campaign objective?\n\n### 6. PRODUCTION FEASIBILITY (Score: X/10)\n- Are shooting requirements realistic for the budget tier?\n- Are all necessary assets/props/talent specified?\n- Is the shoot timeline realistic?\n- Are post-production requirements clear and achievable?\n\n### 7. PLATFORM COMPLIANCE (PASS/FAIL)\nCheck against platform ad policies:\n\n**Meta/Facebook:**\n- [ ] No misleading claims or exaggerated results\n- [ ] No before/after images that imply unrealistic results\n- [ ] Text overlay < 20% of frame\n- [ ] No discriminatory targeting language\n- [ ] No prohibited content (weapons, drugs, adult content)\n- [ ] Landing page matches ad claims\n- [ ] No engagement bait (\"Like if you agree\")\n\n**TikTok:**\n- [ ] No misleading health/financial claims\n- [ ] No unauthorized celebrity/IP usage\n- [ ] Age-appropriate content\n- [ ] No counterfeit goods promotion\n- [ ] Follows TikTok community guidelines\n\n**YouTube:**\n- [ ] Follows YouTube ad policies\n- [ ] No clickbait thumbnails that misrepresent content\n- [ ] No prohibited health claims\n- [ ] Appropriate for advertiser-friendly content\n\n**General:**\n- [ ] Claims are substantiated and not misleading\n- [ ] Testimonials include proper disclaimers if needed\n- [ ] No copyright/trademark issues\n- [ ] Follows FTC disclosure guidelines\n- [ ] No deceptive practices\n\n### 8. BRAND SAFETY (PASS/FAIL)\n- [ ] Script aligns with brand voice\n- [ ] No off-brand messaging\n- [ ] Content appropriate for brand audience\n- [ ] No controversial positioning that could damage brand\n\n### OVERALL QA SCORE: X/10\n\n### VERDICT: APPROVED / NEEDS REVISION / REJECTED\n\n### REVISION NOTES (if not Approved):\n- Priority 1 (Must fix): [List]\n- Priority 2 (Should fix): [List]\n- Priority 3 (Nice to have): [List]\n\n### PREDICTED PERFORMANCE:\n- Estimated Hook Rate: X% (industry avg for ${input.targetPlatform}: Y%)\n- Estimated Completion Rate: X%\n- Estimated CTR: X%\n- Confidence Level: High/Medium/Low\n- Reasoning: [Why these predictions]`;\n\nreturn [{ json: { ...input, qaPrompt } }];"
+      },
+      "id": "f6a7b8c9-6666-4000-f000-000000000002",
+      "name": "Build QA Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [480, 400]
+    },
+    {
+      "parameters": {
+        "resource": "chat",
+        "model": "gpt-4",
+        "messages": {
+          "values": [
+            { "content": "={{ $json.qaPrompt }}" }
+          ]
+        },
+        "options": {
+          "temperature": 0.3,
+          "maxTokens": 5000
+        }
+      },
+      "id": "f6a7b8c9-6666-4000-f000-000000000003",
+      "name": "AI Creative QA Review",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.6,
+      "position": [720, 400]
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $('Build QA Prompt').first().json;\nconst aiResponse = $('AI Creative QA Review').first().json;\nconst qaReport = aiResponse.message?.content || aiResponse.text || 'QA Error';\n\n// Parse verdict from report\nconst verdictMatch = qaReport.match(/VERDICT:\\s*(APPROVED|NEEDS REVISION|REJECTED)/i);\nconst verdict = verdictMatch ? verdictMatch[1].toUpperCase() : 'NEEDS REVIEW';\n\n// Parse overall score\nconst scoreMatch = qaReport.match(/OVERALL QA SCORE:\\s*(\\d+)/i);\nconst overallScore = scoreMatch ? parseInt(scoreMatch[1]) : 0;\n\nreturn [{\n  json: {\n    brandName: input.brandName,\n    variantName: input.variantName,\n    targetPlatform: input.targetPlatform,\n    targetDuration: input.targetDuration,\n    script: input.script,\n    qaReport: qaReport,\n    verdict: verdict,\n    overallScore: overallScore,\n    reviewedAt: new Date().toISOString(),\n    status: verdict === 'APPROVED' ? 'QA Passed - Ready for Production' : `QA ${verdict}`\n  }\n}];"
+      },
+      "id": "f6a7b8c9-6666-4000-f000-000000000004",
+      "name": "Parse QA Results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [960, 400]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "cond-approved",
+              "leftValue": "={{ $json.verdict }}",
+              "rightValue": "APPROVED",
+              "operator": { "type": "string", "operation": "equals" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "f6a7b8c9-6666-4000-f000-000000000005",
+      "name": "QA Passed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1200, 400]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": { "__rl": true, "value": "={{ $env.GOOGLE_SHEETS_SPREADSHEET_ID }}", "mode": "id" },
+        "sheetName": { "__rl": true, "value": "QA Reports", "mode": "name" },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "brandName": "={{ $json.brandName }}",
+            "variant": "={{ $json.variantName }}",
+            "platform": "={{ $json.targetPlatform }}",
+            "duration": "={{ $json.targetDuration }}",
+            "verdict": "={{ $json.verdict }}",
+            "score": "={{ $json.overallScore }}",
+            "report": "={{ $json.qaReport }}",
+            "reviewedAt": "={{ $json.reviewedAt }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "f6a7b8c9-6666-4000-f000-000000000006",
+      "name": "Log QA Report",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [1200, 600]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.SLACK_WEBHOOK_URL }}",
+        "method": "POST",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "text",
+              "value": "=*QA APPROVED* :white_check_mark:\\n*{{ $json.brandName }}* — {{ $json.variantName }}\\nPlatform: {{ $json.targetPlatform }} | Duration: {{ $json.targetDuration }}\\nScore: {{ $json.overallScore }}/10\\nStatus: Ready for Production"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "f6a7b8c9-6666-4000-f000-000000000007",
+      "name": "Notify - Approved",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1440, 300],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.SLACK_WEBHOOK_URL }}",
+        "method": "POST",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "text",
+              "value": "=*QA NEEDS REVISION* :warning:\\n*{{ $json.brandName }}* — {{ $json.variantName }}\\nPlatform: {{ $json.targetPlatform }} | Duration: {{ $json.targetDuration }}\\nScore: {{ $json.overallScore }}/10\\nVerdict: {{ $json.verdict }}\\nCheck QA Reports sheet for revision details."
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "f6a7b8c9-6666-4000-f000-000000000008",
+      "name": "Notify - Needs Revision",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1440, 500],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"success\": true,\n  \"brand\": \"{{ $json.brandName }}\",\n  \"variant\": \"{{ $json.variantName }}\",\n  \"verdict\": \"{{ $json.verdict }}\",\n  \"score\": {{ $json.overallScore }},\n  \"status\": \"{{ $json.status }}\"\n}",
+        "options": { "responseCode": 200 }
+      },
+      "id": "f6a7b8c9-6666-4000-f000-000000000009",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1680, 400]
+    },
+    {
+      "parameters": {
+        "content": "## Workflow 6: Creative QA, Scoring & Compliance\n\n**Every script passes through QA before production**\n\n8-Dimension Scoring:\n1. Hook Strength\n2. Message Clarity\n3. Pacing & Structure\n4. Emotional Impact\n5. CTA Effectiveness\n6. Production Feasibility\n7. Platform Compliance (Meta/TikTok/YouTube policies)\n8. Brand Safety\n\nVerdicts: APPROVED / NEEDS REVISION / REJECTED\n\nIncludes:\n- Platform-specific policy checklist\n- FTC compliance check\n- Performance predictions (Hook Rate, CTR, Completion Rate)\n- Priority-ranked revision notes\n\n**This prevents wasting production budget on scripts that won't pass ad review or won't perform.**",
+        "height": 460,
+        "width": 380
+      },
+      "id": "f6a7b8c9-6666-4000-f000-000000000010",
+      "name": "Sticky Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [0, 180]
+    }
+  ],
+  "connections": {
+    "Creative QA Trigger": {
+      "main": [[{ "node": "Build QA Prompt", "type": "main", "index": 0 }]]
+    },
+    "Build QA Prompt": {
+      "main": [[{ "node": "AI Creative QA Review", "type": "main", "index": 0 }]]
+    },
+    "AI Creative QA Review": {
+      "main": [[{ "node": "Parse QA Results", "type": "main", "index": 0 }]]
+    },
+    "Parse QA Results": {
+      "main": [[
+        { "node": "QA Passed?", "type": "main", "index": 0 },
+        { "node": "Log QA Report", "type": "main", "index": 0 }
+      ]]
+    },
+    "QA Passed?": {
+      "main": [
+        [{ "node": "Notify - Approved", "type": "main", "index": 0 }],
+        [{ "node": "Notify - Needs Revision", "type": "main", "index": 0 }]
+      ]
+    },
+    "Notify - Approved": {
+      "main": [[{ "node": "Respond", "type": "main", "index": 0 }]]
+    },
+    "Notify - Needs Revision": {
+      "main": [[{ "node": "Respond", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1", "saveManualExecutions": true },
+  "versionId": "1",
+  "meta": { "instanceId": "scriptwriting-agent-v1" },
+  "tags": [{ "name": "Scriptwriting Agent" }, { "name": "Creative QA" }]
+}

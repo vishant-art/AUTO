@@ -1,0 +1,283 @@
+{
+  "name": "Scriptwriting Agent - Performance Feedback Loop",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * *"
+            }
+          ]
+        }
+      },
+      "id": "a7b8c9d0-7777-4000-a700-000000000001",
+      "name": "Daily Performance Sync",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [240, 340]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "performance-sync",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "a7b8c9d0-7777-4000-a700-000000000002",
+      "name": "Manual Sync Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 540],
+      "webhookId": "performance-sync"
+    },
+    {
+      "parameters": {
+        "url": "https://graph.facebook.com/v18.0/act_{{ $env.META_AD_ACCOUNT_ID }}/insights",
+        "method": "GET",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "fields", "value": "campaign_name,adset_name,ad_name,impressions,clicks,ctr,cpc,spend,actions,action_values,video_avg_time_watched_actions,video_p25_watched_actions,video_p50_watched_actions,video_p75_watched_actions,video_p100_watched_actions,cost_per_action_type,purchase_roas" },
+            { "name": "date_preset", "value": "last_7d" },
+            { "name": "level", "value": "ad" },
+            { "name": "filtering", "value": "[{\"field\":\"ad.effective_status\",\"operator\":\"IN\",\"value\":[\"ACTIVE\",\"PAUSED\"]}]" },
+            { "name": "limit", "value": "500" },
+            { "name": "sort", "value": "spend_descending" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a7b8c9d0-7777-4000-a700-000000000003",
+      "name": "Meta Ads Performance",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [520, 240],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/",
+        "method": "GET",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "advertiser_id", "value": "={{ $env.TIKTOK_ADVERTISER_ID }}" },
+            { "name": "report_type", "value": "BASIC" },
+            { "name": "data_level", "value": "AUCTION_AD" },
+            { "name": "dimensions", "value": "[\"ad_id\"]" },
+            { "name": "metrics", "value": "[\"ad_name\",\"impressions\",\"clicks\",\"ctr\",\"cpc\",\"spend\",\"conversion\",\"cost_per_conversion\",\"conversion_rate\",\"video_play_actions\",\"video_watched_2s\",\"video_watched_6s\",\"average_video_play\",\"video_views_p25\",\"video_views_p50\",\"video_views_p75\",\"video_views_p100\"]" },
+            { "name": "start_date", "value": "={{ $now.minus({days: 7}).toFormat('yyyy-MM-dd') }}" },
+            { "name": "end_date", "value": "={{ $now.toFormat('yyyy-MM-dd') }}" },
+            { "name": "page_size", "value": "200" },
+            { "name": "order_field", "value": "spend" },
+            { "name": "order_type", "value": "DESC" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a7b8c9d0-7777-4000-a700-000000000004",
+      "name": "TikTok Ads Performance",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [520, 440],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "url": "https://googleads.googleapis.com/v15/customers/{{ $env.GOOGLE_ADS_CUSTOMER_ID }}/googleAds:searchStream",
+        "method": "POST",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "query",
+              "value": "SELECT campaign.name, ad_group.name, ad_group_ad.ad.name, ad_group_ad.ad.id, metrics.impressions, metrics.clicks, metrics.ctr, metrics.average_cpc, metrics.cost_micros, metrics.conversions, metrics.conversions_value, metrics.cost_per_conversion, metrics.video_views, metrics.video_quartile_p25_rate, metrics.video_quartile_p50_rate, metrics.video_quartile_p75_rate, metrics.video_quartile_p100_rate FROM ad_group_ad WHERE segments.date DURING LAST_7_DAYS AND campaign.advertising_channel_type = 'VIDEO' ORDER BY metrics.cost_micros DESC LIMIT 200"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a7b8c9d0-7777-4000-a700-000000000005",
+      "name": "Google/YouTube Ads Performance",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [520, 640],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Normalize performance data from all platforms into a unified format\nconst metaData = $('Meta Ads Performance').first().json;\nconst tiktokData = $('TikTok Ads Performance').first().json;\nconst youtubeData = $('Google/YouTube Ads Performance').first().json;\n\nconst performanceRecords = [];\n\n// Process Meta Ads\nif (metaData?.data && Array.isArray(metaData.data)) {\n  for (const ad of metaData.data) {\n    const purchases = ad.actions?.find(a => a.action_type === 'purchase');\n    const purchaseValue = ad.action_values?.find(a => a.action_type === 'purchase');\n    const roas = ad.purchase_roas?.[0]?.value || (purchaseValue && ad.spend ? (parseFloat(purchaseValue.value) / parseFloat(ad.spend)).toFixed(2) : '0');\n    \n    performanceRecords.push({\n      platform: 'Meta',\n      campaignName: ad.campaign_name,\n      adsetName: ad.adset_name,\n      adName: ad.ad_name,\n      impressions: parseInt(ad.impressions || 0),\n      clicks: parseInt(ad.clicks || 0),\n      ctr: parseFloat(ad.ctr || 0).toFixed(2),\n      cpc: parseFloat(ad.cpc || 0).toFixed(2),\n      spend: parseFloat(ad.spend || 0).toFixed(2),\n      conversions: parseInt(purchases?.value || 0),\n      revenue: parseFloat(purchaseValue?.value || 0).toFixed(2),\n      roas: parseFloat(roas).toFixed(2),\n      videoP25: ad.video_p25_watched_actions?.[0]?.value || 0,\n      videoP50: ad.video_p50_watched_actions?.[0]?.value || 0,\n      videoP75: ad.video_p75_watched_actions?.[0]?.value || 0,\n      videoP100: ad.video_p100_watched_actions?.[0]?.value || 0,\n      hookRate: ad.video_p25_watched_actions?.[0]?.value && ad.impressions ? ((parseInt(ad.video_p25_watched_actions[0].value) / parseInt(ad.impressions)) * 100).toFixed(1) : '0',\n      holdRate: (ad.video_p50_watched_actions?.[0]?.value && ad.video_p25_watched_actions?.[0]?.value) ? ((parseInt(ad.video_p50_watched_actions[0].value) / parseInt(ad.video_p25_watched_actions[0].value)) * 100).toFixed(1) : '0',\n      completionRate: (ad.video_p100_watched_actions?.[0]?.value && ad.impressions) ? ((parseInt(ad.video_p100_watched_actions[0].value) / parseInt(ad.impressions)) * 100).toFixed(1) : '0'\n    });\n  }\n}\n\n// Process TikTok Ads\nif (tiktokData?.data?.list && Array.isArray(tiktokData.data.list)) {\n  for (const ad of tiktokData.data.list) {\n    const m = ad.metrics || {};\n    performanceRecords.push({\n      platform: 'TikTok',\n      campaignName: '',\n      adsetName: '',\n      adName: m.ad_name || `Ad ${ad.dimensions?.ad_id}`,\n      impressions: parseInt(m.impressions || 0),\n      clicks: parseInt(m.clicks || 0),\n      ctr: parseFloat(m.ctr || 0).toFixed(2),\n      cpc: parseFloat(m.cpc || 0).toFixed(2),\n      spend: parseFloat(m.spend || 0).toFixed(2),\n      conversions: parseInt(m.conversion || 0),\n      revenue: '0',\n      roas: m.spend > 0 ? '0' : '0',\n      videoP25: m.video_views_p25 || 0,\n      videoP50: m.video_views_p50 || 0,\n      videoP75: m.video_views_p75 || 0,\n      videoP100: m.video_views_p100 || 0,\n      hookRate: m.impressions > 0 ? ((parseInt(m.video_watched_2s || 0) / parseInt(m.impressions)) * 100).toFixed(1) : '0',\n      holdRate: m.video_views_p25 > 0 ? ((parseInt(m.video_views_p50 || 0) / parseInt(m.video_views_p25)) * 100).toFixed(1) : '0',\n      completionRate: m.impressions > 0 ? ((parseInt(m.video_views_p100 || 0) / parseInt(m.impressions)) * 100).toFixed(1) : '0'\n    });\n  }\n}\n\n// Sort by spend descending\nperformanceRecords.sort((a, b) => parseFloat(b.spend) - parseFloat(a.spend));\n\n// Calculate aggregates\nconst totalSpend = performanceRecords.reduce((sum, r) => sum + parseFloat(r.spend), 0);\nconst totalRevenue = performanceRecords.reduce((sum, r) => sum + parseFloat(r.revenue), 0);\nconst avgCTR = performanceRecords.length > 0 ? (performanceRecords.reduce((sum, r) => sum + parseFloat(r.ctr), 0) / performanceRecords.length).toFixed(2) : '0';\nconst avgHookRate = performanceRecords.length > 0 ? (performanceRecords.reduce((sum, r) => sum + parseFloat(r.hookRate), 0) / performanceRecords.length).toFixed(1) : '0';\nconst overallROAS = totalSpend > 0 ? (totalRevenue / totalSpend).toFixed(2) : '0';\n\nreturn [{\n  json: {\n    syncDate: new Date().toISOString(),\n    totalAdsTracked: performanceRecords.length,\n    totalSpend: totalSpend.toFixed(2),\n    totalRevenue: totalRevenue.toFixed(2),\n    overallROAS,\n    avgCTR,\n    avgHookRate,\n    topPerformers: performanceRecords.filter(r => parseFloat(r.roas) > 2).slice(0, 10),\n    underperformers: performanceRecords.filter(r => parseFloat(r.roas) < 1 && parseFloat(r.spend) > 100).slice(0, 10),\n    allRecords: performanceRecords,\n    recordsSummary: JSON.stringify(performanceRecords.slice(0, 30), null, 2)\n  }\n}];"
+      },
+      "id": "a7b8c9d0-7777-4000-a700-000000000006",
+      "name": "Normalize & Analyze Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [800, 440]
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.first().json;\n\nconst prompt = `You are a performance marketing analyst managing $10M+/month in ad spend. Analyze this ad performance data and produce an actionable creative intelligence report that feeds back into the scriptwriting pipeline.\n\n## PERFORMANCE DATA (Last 7 Days)\n- Total Ads Tracked: ${data.totalAdsTracked}\n- Total Spend: $${data.totalSpend}\n- Total Revenue: $${data.totalRevenue}\n- Overall ROAS: ${data.overallROAS}x\n- Average CTR: ${data.avgCTR}%\n- Average Hook Rate: ${data.avgHookRate}%\n\n## TOP PERFORMERS (ROAS > 2x)\n${JSON.stringify(data.topPerformers, null, 2)}\n\n## UNDERPERFORMERS (ROAS < 1x, Spend > $100)\n${JSON.stringify(data.underperformers, null, 2)}\n\n## ALL AD DATA (Top 30 by spend)\n${data.recordsSummary}\n\n## PRODUCE THIS ANALYSIS:\n\n### 1. WINNING CREATIVE PATTERNS\n- What do the top-performing ads have in common?\n- Hook types that drive highest hook rates\n- Script structures that drive highest ROAS\n- Platforms where creative is performing best\n- Duration sweet spots\n\n### 2. LOSING CREATIVE PATTERNS\n- What do underperforming ads have in common?\n- Where are viewers dropping off? (Hook rate vs hold rate vs completion rate)\n- Which hooks are failing?\n- Which platforms are struggling?\n\n### 3. CREATIVE FATIGUE ALERTS\n- Which ads show declining performance (high spend but dropping CTR/ROAS)?\n- Which ads need fresh variants immediately?\n- Estimated days until fatigue for top spenders\n\n### 4. BUDGET REALLOCATION RECOMMENDATIONS\n- Which ads should get MORE budget? (Top ROAS with room to scale)\n- Which ads should be PAUSED? (Negative ROI)\n- Which ads need VARIANT TESTING? (Good hook rate but low CVR)\n\n### 5. NEXT CREATIVE BRIEF\nBased on ALL of this data, write a specific creative brief for the next batch of scripts:\n- Top 3 hook styles to replicate (with examples from winners)\n- Top 3 script structures to use\n- Specific angles/messages to test\n- Formats to prioritize (UGC, studio, motion graphics)\n- Durations to test\n- Platforms to focus on\n- What to AVOID (based on losers)\n\n### 6. PERFORMANCE BENCHMARKS UPDATE\n- Updated hook rate benchmark: X% (was Y%)\n- Updated CTR benchmark: X%\n- Updated ROAS benchmark: Xx\n- Updated completion rate benchmark: X%\n\nThis analysis directly feeds into the Concept Factory (Workflow 4) to generate data-informed creative.`;\n\nreturn [{ json: { ...data, analysisPrompt: prompt } }];"
+      },
+      "id": "a7b8c9d0-7777-4000-a700-000000000007",
+      "name": "Build Performance Analysis Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1060, 440]
+    },
+    {
+      "parameters": {
+        "resource": "chat",
+        "model": "gpt-4",
+        "messages": {
+          "values": [
+            { "content": "={{ $json.analysisPrompt }}" }
+          ]
+        },
+        "options": {
+          "temperature": 0.4,
+          "maxTokens": 5000
+        }
+      },
+      "id": "a7b8c9d0-7777-4000-a700-000000000008",
+      "name": "AI Performance Analysis",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.6,
+      "position": [1300, 440]
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $('Build Performance Analysis Prompt').first().json;\nconst aiResponse = $('AI Performance Analysis').first().json;\nconst analysis = aiResponse.message?.content || aiResponse.text || 'Error';\n\n// Store each top performer as a performance record for future reference\nconst perfRecords = data.topPerformers.map(p => ({\n  json: {\n    adName: p.adName,\n    platform: p.platform,\n    spend: p.spend,\n    roas: p.roas,\n    ctr: p.ctr,\n    hookRate: p.hookRate,\n    holdRate: p.holdRate,\n    completionRate: p.completionRate,\n    syncDate: data.syncDate\n  }\n}));\n\nreturn [{\n  json: {\n    syncDate: data.syncDate,\n    totalAdsTracked: data.totalAdsTracked,\n    totalSpend: data.totalSpend,\n    overallROAS: data.overallROAS,\n    performanceAnalysis: analysis,\n    topPerformersCount: data.topPerformers.length,\n    underperformersCount: data.underperformers.length,\n    status: 'Analysis Complete'\n  }\n}];"
+      },
+      "id": "a7b8c9d0-7777-4000-a700-000000000009",
+      "name": "Format Results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1540, 440]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": { "__rl": true, "value": "={{ $env.GOOGLE_SHEETS_SPREADSHEET_ID }}", "mode": "id" },
+        "sheetName": { "__rl": true, "value": "Performance", "mode": "name" },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "syncDate": "={{ $json.syncDate }}",
+            "totalAds": "={{ $json.totalAdsTracked }}",
+            "totalSpend": "={{ $json.totalSpend }}",
+            "overallROAS": "={{ $json.overallROAS }}",
+            "analysis": "={{ $json.performanceAnalysis }}",
+            "topPerformers": "={{ $json.topPerformersCount }}",
+            "underperformers": "={{ $json.underperformersCount }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "a7b8c9d0-7777-4000-a700-000000000010",
+      "name": "Store Analysis",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [1780, 340]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.SLACK_WEBHOOK_URL }}",
+        "method": "POST",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "text",
+              "value": "=*Daily Performance Report*\\n• Ads Tracked: {{ $json.totalAdsTracked }}\\n• Total Spend: ${{ $json.totalSpend }}\\n• Overall ROAS: {{ $json.overallROAS }}x\\n• Top Performers: {{ $json.topPerformersCount }}\\n• Underperformers: {{ $json.underperformersCount }}\\n\\nFull analysis stored in Performance sheet. Creative brief updated for next concept batch."
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a7b8c9d0-7777-4000-a700-000000000011",
+      "name": "Notify Team",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1780, 540],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"success\": true,\n  \"adsTracked\": {{ $json.totalAdsTracked }},\n  \"totalSpend\": \"${{ $json.totalSpend }}\",\n  \"overallROAS\": \"{{ $json.overallROAS }}x\",\n  \"status\": \"{{ $json.status }}\"\n}",
+        "options": { "responseCode": 200 }
+      },
+      "id": "a7b8c9d0-7777-4000-a700-000000000012",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [2020, 440]
+    },
+    {
+      "parameters": {
+        "content": "## Workflow 7: Performance Feedback Loop\n\n**THE CRITICAL DIFFERENTIATOR**\n\nThis is what makes the system worth millions:\nPerformance data feeds BACK into concept generation.\n\n**Daily sync from:**\n- Meta Ads Manager API\n- TikTok Ads API\n- Google/YouTube Ads API\n\n**Tracks per ad:**\n- Hook Rate (% who watch past 3s)\n- Hold Rate (% who stay past 50%)\n- Completion Rate\n- CTR, CPC, ROAS\n- Revenue per ad\n\n**AI analysis produces:**\n- Winning creative patterns\n- Losing patterns to avoid\n- Creative fatigue alerts\n- Budget reallocation recommendations\n- Next creative brief (feeds into Workflow 4)\n- Updated performance benchmarks\n\n**Without this loop, you're guessing.**\n**With it, every new script is informed by real data.**",
+        "height": 560,
+        "width": 400
+      },
+      "id": "a7b8c9d0-7777-4000-a700-000000000013",
+      "name": "Sticky Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [0, 140]
+    }
+  ],
+  "connections": {
+    "Daily Performance Sync": {
+      "main": [[
+        { "node": "Meta Ads Performance", "type": "main", "index": 0 },
+        { "node": "TikTok Ads Performance", "type": "main", "index": 0 },
+        { "node": "Google/YouTube Ads Performance", "type": "main", "index": 0 }
+      ]]
+    },
+    "Manual Sync Trigger": {
+      "main": [[
+        { "node": "Meta Ads Performance", "type": "main", "index": 0 },
+        { "node": "TikTok Ads Performance", "type": "main", "index": 0 },
+        { "node": "Google/YouTube Ads Performance", "type": "main", "index": 0 }
+      ]]
+    },
+    "Meta Ads Performance": {
+      "main": [[{ "node": "Normalize & Analyze Data", "type": "main", "index": 0 }]]
+    },
+    "TikTok Ads Performance": {
+      "main": [[{ "node": "Normalize & Analyze Data", "type": "main", "index": 0 }]]
+    },
+    "Google/YouTube Ads Performance": {
+      "main": [[{ "node": "Normalize & Analyze Data", "type": "main", "index": 0 }]]
+    },
+    "Normalize & Analyze Data": {
+      "main": [[{ "node": "Build Performance Analysis Prompt", "type": "main", "index": 0 }]]
+    },
+    "Build Performance Analysis Prompt": {
+      "main": [[{ "node": "AI Performance Analysis", "type": "main", "index": 0 }]]
+    },
+    "AI Performance Analysis": {
+      "main": [[{ "node": "Format Results", "type": "main", "index": 0 }]]
+    },
+    "Format Results": {
+      "main": [[
+        { "node": "Store Analysis", "type": "main", "index": 0 },
+        { "node": "Notify Team", "type": "main", "index": 0 },
+        { "node": "Respond", "type": "main", "index": 0 }
+      ]]
+    }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1", "saveManualExecutions": true },
+  "versionId": "1",
+  "meta": { "instanceId": "scriptwriting-agent-v1" },
+  "tags": [{ "name": "Scriptwriting Agent" }, { "name": "Performance Loop" }]
+}

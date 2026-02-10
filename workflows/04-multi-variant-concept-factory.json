@@ -1,0 +1,256 @@
+{
+  "name": "Scriptwriting Agent - Multi-Variant Concept Factory",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "concept-factory",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "d4e5f6a7-4444-4000-d000-000000000001",
+      "name": "Concept Factory Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 400],
+      "webhookId": "concept-factory"
+    },
+    {
+      "parameters": {
+        "operation": "search",
+        "documentId": { "__rl": true, "value": "={{ $env.GOOGLE_SHEETS_SPREADSHEET_ID }}", "mode": "id" },
+        "sheetName": { "__rl": true, "value": "Clients", "mode": "name" },
+        "filtersUI": {
+          "values": [
+            { "lookupColumn": "brandName", "lookupValue": "={{ $json.body.brandName }}" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d4e5f6a7-4444-4000-d000-000000000002",
+      "name": "Get Brand Data",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [480, 300]
+    },
+    {
+      "parameters": {
+        "operation": "search",
+        "documentId": { "__rl": true, "value": "={{ $env.GOOGLE_SHEETS_SPREADSHEET_ID }}", "mode": "id" },
+        "sheetName": { "__rl": true, "value": "Research", "mode": "name" },
+        "filtersUI": {
+          "values": [
+            { "lookupColumn": "brandName", "lookupValue": "={{ $json.body.brandName }}" }
+          ]
+        },
+        "options": { "returnAllMatches": false }
+      },
+      "id": "d4e5f6a7-4444-4000-d000-000000000003",
+      "name": "Get Latest Research",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [480, 500]
+    },
+    {
+      "parameters": {
+        "operation": "search",
+        "documentId": { "__rl": true, "value": "={{ $env.GOOGLE_SHEETS_SPREADSHEET_ID }}", "mode": "id" },
+        "sheetName": { "__rl": true, "value": "Performance", "mode": "name" },
+        "filtersUI": {
+          "values": [
+            { "lookupColumn": "brandName", "lookupValue": "={{ $json.body.brandName }}" }
+          ]
+        },
+        "options": { "returnAllMatches": true }
+      },
+      "id": "d4e5f6a7-4444-4000-d000-000000000004",
+      "name": "Get Performance History",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [480, 700]
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $('Concept Factory Trigger').first().json.body || {};\nconst brandData = $('Get Brand Data').first().json;\nconst research = $('Get Latest Research').first().json;\nconst perfHistory = $('Get Performance History').all().map(i => i.json);\n\n// Build performance insights from historical data\nlet performanceInsights = 'No historical performance data available yet.';\nif (perfHistory.length > 0) {\n  const topPerformers = perfHistory\n    .filter(p => p.roas && parseFloat(p.roas) > 0)\n    .sort((a, b) => parseFloat(b.roas) - parseFloat(a.roas))\n    .slice(0, 5);\n  \n  if (topPerformers.length > 0) {\n    performanceInsights = `TOP PERFORMING ADS (by ROAS):\\n` + \n      topPerformers.map((p, i) => \n        `${i+1}. \"${p.adName}\" — ROAS: ${p.roas}x | CTR: ${p.ctr}% | Hook: ${p.hookType} | Format: ${p.format} | Platform: ${p.platform}`\n      ).join('\\n');\n    \n    // Extract winning patterns\n    const hookTypes = topPerformers.map(p => p.hookType).filter(Boolean);\n    const formats = topPerformers.map(p => p.format).filter(Boolean);\n    performanceInsights += `\\n\\nWINNING PATTERNS:\\n- Best hook types: ${[...new Set(hookTypes)].join(', ')}\\n- Best formats: ${[...new Set(formats)].join(', ')}`;\n  }\n}\n\nconst campaignObjective = body.campaignObjective || 'conversions';\nconst monthlyAdSpend = body.monthlyAdSpend || 'Not specified';\nconst targetROAS = body.targetROAS || '3x';\nconst conceptsPerAngle = body.conceptsPerAngle || 3;\nconst numberOfAngles = body.numberOfAngles || 5;\n\nconst prompt = `You are the Head of Creative Strategy at a performance marketing agency that manages $50M+/year in ad spend. You use data-driven creative frameworks to generate ad concepts that scale.\n\n## BRAND DATA\n- Brand: ${brandData.brandName || body.brandName}\n- Industry: ${brandData.industry || 'N/A'}\n- Target Audience: ${brandData.targetAudience || 'N/A'}\n- Brand Voice: ${brandData.brandVoice || 'N/A'}\n- Brand Values: ${brandData.brandValues || 'N/A'}\n- Platforms: ${brandData.platforms || 'N/A'}\n- Video Style: ${brandData.videoStyle || 'N/A'}\n\n## CAMPAIGN PARAMETERS\n- Campaign Objective: ${campaignObjective}\n- Monthly Ad Spend: ${monthlyAdSpend}\n- Target ROAS: ${targetROAS}\n- Angles Requested: ${numberOfAngles}\n- Variants Per Angle: ${conceptsPerAngle}\n\n## COMPETITOR INTELLIGENCE\n${research.report || research.intelligenceReport || 'No competitor research available. Generate concepts based on industry best practices.'}\n\n## HISTORICAL PERFORMANCE DATA\n${performanceInsights}\n\n## HOOK FRAMEWORK LIBRARY\nUse these proven hook frameworks (pick the best for each angle):\n\n1. **CURIOSITY GAP**: \"The #1 reason [audience] fail at [goal]...\" \n2. **BOLD CLAIM**: \"We [incredible result] in [timeframe]\"\n3. **SOCIAL PROOF**: \"[Number] people already [desired outcome]\"\n4. **PAIN POINT CALLOUT**: \"Stop [common mistake]. Here's what [experts] do instead.\"\n5. **PATTERN INTERRUPT**: Start with unexpected visual/sound/statement\n6. **BEFORE/AFTER**: \"I went from [bad state] to [good state]\"\n7. **CONTROVERSIAL TAKE**: \"Unpopular opinion: [industry belief] is wrong\"\n8. **QUESTION HOOK**: \"What if I told you [surprising fact]?\"\n9. **US VS THEM**: \"Other [products] do X. We do Y.\"\n10. **URGENCY/SCARCITY**: \"[Brand] just dropped [thing] and it's already [selling out/trending]\"\n\n## INSTRUCTIONS\n\nGenerate exactly ${numberOfAngles} MESSAGING ANGLES. For each angle, create ${conceptsPerAngle} VARIANTS (A/B/C test versions).\n\nFor EACH angle:\n\n### ANGLE [Number]: [Angle Name]\n**Strategic Rationale:** Why this angle will perform for this brand/audience (2-3 sentences)\n**Funnel Position:** Top/Middle/Bottom of funnel\n**Primary Emotion:** The dominant emotion driving action\n**Target Segment:** Which specific audience segment this targets\n\n#### Variant A: [Variant Name]\n- **Hook (first 3 sec):** [Exact hook — what's said/shown]\n- **Hook Framework Used:** [Which framework from above]\n- **Script Structure:** [Problem-Agitate-Solve / Before-After / Testimonial / Demo / Story / Listicle]\n- **Core Message (15-30 sec):** [Key message summary]\n- **CTA:** [Specific call to action]\n- **Format:** [UGC / Studio / Motion Graphics / Mixed]\n- **Duration:** [Length]\n- **Platform:** [Best platform for this variant]\n- **Predicted Performance:** [High/Medium CTR, High/Medium CVR, reasoning]\n\n#### Variant B: [Different hook/angle on same message]\n[Same structure as Variant A]\n\n#### Variant C: [Another variation]\n[Same structure as Variant A]\n\n---\n\n## CRITICAL RULES FOR MILLION-DOLLAR CREATIVE:\n1. Every hook must pass the \"thumb-stop test\" — would you stop scrolling?\n2. First 3 seconds determine 80% of performance — obsess over the hook\n3. Each variant must test a DIFFERENT variable (hook type, format, CTA, etc.)\n4. Include at least 2 UGC-style concepts (highest performing format for DTC)\n5. Include at least 1 high-production concept (for retargeting/brand building)\n6. Include at least 1 trend-jacking concept (for organic amplification)\n7. Every CTA must create urgency without being spammy\n8. Reference competitor gaps from the research — exploit their weaknesses\n9. If performance data exists, double down on winning patterns and test new variations of top performers\n10. Think in terms of CREATIVE FATIGUE — concepts must be different enough to run simultaneously without cannibalization`;\n\nreturn [{\n  json: {\n    brandName: brandData.brandName || body.brandName,\n    campaignObjective,\n    monthlyAdSpend,\n    targetROAS,\n    numberOfAngles,\n    conceptsPerAngle,\n    totalVariants: numberOfAngles * conceptsPerAngle,\n    hasPerformanceData: perfHistory.length > 0,\n    hasResearchData: !!(research.report || research.intelligenceReport),\n    conceptPrompt: prompt\n  }\n}];"
+      },
+      "id": "d4e5f6a7-4444-4000-d000-000000000005",
+      "name": "Build Data-Driven Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [780, 400]
+    },
+    {
+      "parameters": {
+        "resource": "chat",
+        "model": "gpt-4",
+        "messages": {
+          "values": [
+            { "content": "={{ $json.conceptPrompt }}" }
+          ]
+        },
+        "options": {
+          "temperature": 0.85,
+          "maxTokens": 8000
+        }
+      },
+      "id": "d4e5f6a7-4444-4000-d000-000000000006",
+      "name": "Generate Multi-Variant Concepts",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.6,
+      "position": [1060, 400]
+    },
+    {
+      "parameters": {
+        "jsCode": "const inputData = $('Build Data-Driven Prompt').first().json;\nconst aiResponse = $('Generate Multi-Variant Concepts').first().json;\nconst concepts = aiResponse.message?.content || aiResponse.text || 'Error';\n\n// Score prompt — have AI score its own concepts\nconst scorePrompt = `You are a performance marketing creative director. Score each concept variant below on a 1-10 scale for:\n- Hook Strength (will it stop the scroll?)\n- Message Clarity (is the value prop clear in <5 sec?)\n- Emotional Impact (does it trigger action?)\n- Platform Fit (optimized for the target platform?)\n- Scalability (can this concept scale with increased spend?)\n\nAlso flag any compliance risks (misleading claims, platform policy violations).\n\nCONCEPTS TO SCORE:\n${concepts}\n\nReturn a simple scorecard table for each variant with the scores, an overall score (average), and a PRIORITY RANKING of which variants to produce first based on predicted performance.`;\n\nreturn [{\n  json: {\n    ...inputData,\n    concepts: concepts,\n    scorePrompt: scorePrompt\n  }\n}];"
+      },
+      "id": "d4e5f6a7-4444-4000-d000-000000000007",
+      "name": "Prepare Scoring Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1300, 400]
+    },
+    {
+      "parameters": {
+        "resource": "chat",
+        "model": "gpt-4",
+        "messages": {
+          "values": [
+            { "content": "={{ $json.scorePrompt }}" }
+          ]
+        },
+        "options": {
+          "temperature": 0.3,
+          "maxTokens": 4000
+        }
+      },
+      "id": "d4e5f6a7-4444-4000-d000-000000000008",
+      "name": "AI Creative Scoring",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.6,
+      "position": [1540, 400]
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $('Prepare Scoring Prompt').first().json;\nconst scoreResponse = $('AI Creative Scoring').first().json;\nconst scores = scoreResponse.message?.content || scoreResponse.text || 'Scoring unavailable';\n\nconst approvalBaseUrl = $env.APPROVAL_WEBHOOK_BASE_URL || 'https://your-n8n-instance.com/webhook';\n\nreturn [{\n  json: {\n    brandName: data.brandName,\n    campaignObjective: data.campaignObjective,\n    monthlyAdSpend: data.monthlyAdSpend,\n    targetROAS: data.targetROAS,\n    totalVariants: data.totalVariants,\n    concepts: data.concepts,\n    creativeScores: scores,\n    generatedAt: new Date().toISOString(),\n    status: 'Concepts Scored - Awaiting Approval'\n  }\n}];"
+      },
+      "id": "d4e5f6a7-4444-4000-d000-000000000009",
+      "name": "Compile Final Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1780, 400]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": { "__rl": true, "value": "={{ $env.GOOGLE_SHEETS_SPREADSHEET_ID }}", "mode": "id" },
+        "sheetName": { "__rl": true, "value": "Concepts", "mode": "name" },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "brandName": "={{ $json.brandName }}",
+            "campaignObjective": "={{ $json.campaignObjective }}",
+            "totalVariants": "={{ $json.totalVariants }}",
+            "concepts": "={{ $json.concepts }}",
+            "scores": "={{ $json.creativeScores }}",
+            "status": "={{ $json.status }}",
+            "generatedAt": "={{ $json.generatedAt }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "d4e5f6a7-4444-4000-d000-000000000010",
+      "name": "Store Concepts + Scores",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [2020, 300]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.SLACK_WEBHOOK_URL }}",
+        "method": "POST",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "text",
+              "value": "=*Concept Factory Complete* for *{{ $json.brandName }}*\\n• Campaign: {{ $json.campaignObjective }}\\n• Budget: {{ $json.monthlyAdSpend }}\\n• Variants Generated: {{ $json.totalVariants }}\\n• Status: {{ $json.status }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d4e5f6a7-4444-4000-d000-000000000011",
+      "name": "Notify Team",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2020, 500],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"success\": true,\n  \"brand\": \"{{ $json.brandName }}\",\n  \"variantsGenerated\": {{ $json.totalVariants }},\n  \"status\": \"{{ $json.status }}\"\n}",
+        "options": { "responseCode": 200 }
+      },
+      "id": "d4e5f6a7-4444-4000-d000-000000000012",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [2260, 400]
+    },
+    {
+      "parameters": {
+        "content": "## Workflow 4: Multi-Variant Concept Factory\n\n**DATA-DRIVEN creative generation**\n\nInputs:\n- Brand data (from onboarding)\n- Competitor intelligence (from Workflow 3)\n- Historical performance data (from Workflow 7)\n\nOutputs:\n- 5 messaging angles × 3 variants each = 15 concepts\n- Each with hook framework, script structure, platform fit\n- AI creative scoring with priority ranking\n- Compliance risk flags\n\n**This is what separates $1K creative from $1M creative:**\nData feedback loops + systematic variant testing",
+        "height": 400,
+        "width": 360
+      },
+      "id": "d4e5f6a7-4444-4000-d000-000000000013",
+      "name": "Sticky Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [0, 200]
+    }
+  ],
+  "connections": {
+    "Concept Factory Trigger": {
+      "main": [[
+        { "node": "Get Brand Data", "type": "main", "index": 0 },
+        { "node": "Get Latest Research", "type": "main", "index": 0 },
+        { "node": "Get Performance History", "type": "main", "index": 0 }
+      ]]
+    },
+    "Get Brand Data": {
+      "main": [[{ "node": "Build Data-Driven Prompt", "type": "main", "index": 0 }]]
+    },
+    "Get Latest Research": {
+      "main": [[{ "node": "Build Data-Driven Prompt", "type": "main", "index": 0 }]]
+    },
+    "Get Performance History": {
+      "main": [[{ "node": "Build Data-Driven Prompt", "type": "main", "index": 0 }]]
+    },
+    "Build Data-Driven Prompt": {
+      "main": [[{ "node": "Generate Multi-Variant Concepts", "type": "main", "index": 0 }]]
+    },
+    "Generate Multi-Variant Concepts": {
+      "main": [[{ "node": "Prepare Scoring Prompt", "type": "main", "index": 0 }]]
+    },
+    "Prepare Scoring Prompt": {
+      "main": [[{ "node": "AI Creative Scoring", "type": "main", "index": 0 }]]
+    },
+    "AI Creative Scoring": {
+      "main": [[{ "node": "Compile Final Output", "type": "main", "index": 0 }]]
+    },
+    "Compile Final Output": {
+      "main": [[
+        { "node": "Store Concepts + Scores", "type": "main", "index": 0 },
+        { "node": "Notify Team", "type": "main", "index": 0 },
+        { "node": "Respond", "type": "main", "index": 0 }
+      ]]
+    }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1", "saveManualExecutions": true },
+  "versionId": "1",
+  "meta": { "instanceId": "scriptwriting-agent-v1" },
+  "tags": [{ "name": "Scriptwriting Agent" }, { "name": "Concept Factory" }]
+}

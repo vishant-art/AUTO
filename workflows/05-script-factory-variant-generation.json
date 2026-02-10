@@ -1,0 +1,162 @@
+{
+  "name": "Scriptwriting Agent - Script Factory & Format Adaptation",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "script-factory",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "e5f6a7b8-5555-4000-e000-000000000001",
+      "name": "Script Factory Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 400],
+      "webhookId": "script-factory"
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body || $input.first().json;\n\n// Parse approved variants from concept factory\nconst approvedVariants = body.approvedVariants || [];\nconst brandName = body.brandName;\nconst formatAdaptations = body.formatAdaptations || ['15s', '30s', '60s'];\nconst platformTargets = body.platformTargets || ['TikTok', 'Instagram Reels', 'YouTube', 'Meta Ads'];\n\n// Create a batch item for each approved variant × format combination\nconst batchItems = [];\n\nfor (const variant of approvedVariants) {\n  for (const format of formatAdaptations) {\n    for (const platform of platformTargets) {\n      batchItems.push({\n        json: {\n          brandName,\n          variantId: variant.id || variant.name || `Variant-${approvedVariants.indexOf(variant)+1}`,\n          variantName: variant.name || `Variant ${approvedVariants.indexOf(variant)+1}`,\n          angle: variant.angle || '',\n          hookFramework: variant.hookFramework || '',\n          conceptSummary: variant.summary || variant.concept || '',\n          targetDuration: format,\n          targetPlatform: platform,\n          aspectRatio: ['TikTok', 'Instagram Reels', 'YouTube Shorts'].includes(platform) ? '9:16' : (['YouTube'].includes(platform) ? '16:9' : '1:1'),\n          budgetTier: body.budgetTier || 'Professional',\n          brandVoice: body.brandVoice || '',\n          targetAudience: body.targetAudience || ''\n        }\n      });\n    }\n  }\n}\n\n// If no structured variants, create a single batch item from raw input\nif (batchItems.length === 0) {\n  batchItems.push({\n    json: {\n      brandName,\n      variantId: 'single',\n      variantName: body.conceptName || 'Approved Concept',\n      angle: body.angle || '',\n      hookFramework: body.hookFramework || '',\n      conceptSummary: body.conceptSummary || body.concept || '',\n      targetDuration: body.targetDuration || '30s',\n      targetPlatform: body.targetPlatform || 'TikTok',\n      aspectRatio: body.aspectRatio || '9:16',\n      budgetTier: body.budgetTier || 'Professional',\n      brandVoice: body.brandVoice || '',\n      targetAudience: body.targetAudience || ''\n    }\n  });\n}\n\nreturn batchItems;"
+      },
+      "id": "e5f6a7b8-5555-4000-e000-000000000002",
+      "name": "Create Batch Items",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [480, 400]
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\n\nconst platformSpecs = {\n  'TikTok': { maxDuration: '60s', safeZone: 'Keep text in center 80%, bottom 20% reserved for UI', audio: 'Trending sounds boost 30% reach', style: 'Native/UGC performs 2x vs polished' },\n  'Instagram Reels': { maxDuration: '90s', safeZone: 'Similar to TikTok, bottom reserved for caption', audio: 'Original audio + trending music', style: 'Slightly more polished than TikTok' },\n  'YouTube Shorts': { maxDuration: '60s', safeZone: 'Title overlays at top, subscribe button bottom-right', audio: 'Voiceover performs well', style: 'Educational/value-driven content wins' },\n  'YouTube': { maxDuration: '180s', safeZone: 'Standard 16:9, end screen last 20s', audio: 'Full music + VO mix', style: 'Higher production value expected' },\n  'Meta Ads': { maxDuration: '60s', safeZone: 'Text overlay <20% of frame for best delivery', audio: 'Must work with sound off (captions required)', style: 'Thumb-stopping first frame critical' },\n  'Facebook': { maxDuration: '60s', safeZone: 'Square (1:1) often outperforms 16:9 in feed', audio: '85% watch without sound', style: 'Caption-driven, value-first' },\n  'LinkedIn': { maxDuration: '60s', safeZone: 'Professional context, text overlays important', audio: 'Often muted autoplay', style: 'Thought leadership, case study format' }\n};\n\nconst specs = platformSpecs[item.targetPlatform] || platformSpecs['Meta Ads'];\n\nconst durationGuide = {\n  '15s': 'ULTRA-SHORT: Hook (1-2s) → Key Message (8-10s) → CTA (3-4s). Every frame must earn its place. No wasted moments.',\n  '30s': 'SHORT: Hook (2-3s) → Problem/Context (5-7s) → Solution/Demo (10-12s) → Social Proof (3-5s) → CTA (3-5s)',\n  '60s': 'STANDARD: Hook (3s) → Problem (8-10s) → Agitate (5-8s) → Solution (10-15s) → Proof/Demo (10-12s) → CTA (5-8s)',\n  '90s': 'EXTENDED: Hook (3s) → Story Setup (15s) → Problem Deep-Dive (15s) → Solution (20s) → Testimonial/Proof (15s) → CTA (7s)',\n  '120s': 'LONG: Hook (3s) → Full Story Arc (30s) → Detailed Demo (30s) → Multiple Proof Points (25s) → Objection Handling (15s) → CTA (10s)'\n};\n\nconst prompt = `You are a $500/hour direct response copywriter who has written scripts for ads that have generated $100M+ in revenue. Write a PRODUCTION-READY script optimized for maximum ROAS.\n\n## CONCEPT TO SCRIPT\n- Brand: ${item.brandName}\n- Variant: ${item.variantName}\n- Angle: ${item.angle}\n- Hook Framework: ${item.hookFramework}\n- Concept: ${item.conceptSummary}\n- Brand Voice: ${item.brandVoice}\n- Target Audience: ${item.targetAudience}\n- Budget Tier: ${item.budgetTier}\n\n## FORMAT SPECIFICATIONS\n- Duration: ${item.targetDuration}\n- Platform: ${item.targetPlatform}\n- Aspect Ratio: ${item.aspectRatio}\n- Platform Rules: ${specs.safeZone}\n- Audio Context: ${specs.audio}\n- Style Note: ${specs.style}\n\n## PACING STRUCTURE\n${durationGuide[item.targetDuration] || durationGuide['30s']}\n\n## WRITE THE FOLLOWING:\n\n### SCRIPT: ${item.variantName} — ${item.targetDuration} ${item.targetPlatform}\n\n**THUMBNAIL/FIRST FRAME:**\n[Exact description of the first frame — this is what appears in feed before play. Must be scroll-stopping.]\n\n**SCENE-BY-SCENE BREAKDOWN:**\n\nFor EACH scene (timestamp to the second):\n\n[00:00-00:XX] SCENE NAME\n- VISUAL: [Exact on-screen action]\n- CAMERA: [Shot type, movement, angle]\n- AUDIO: [Dialogue/VO — write EXACT words]\n- TEXT OVERLAY: [Exact text that appears on screen, font style, position]\n- SFX: [Sound effects]\n- MUSIC: [Music direction for this moment]\n- EDITING NOTE: [Cut style, speed, transition]\n\n**CAPTION/AD COPY:**\n- Primary Text (125 chars): [Compelling copy]\n- Headline (40 chars): [Action-driving headline]\n- Description (30 chars): [Supporting text]\n- CTA Button: [Shop Now / Learn More / Sign Up / etc.]\n\n**SHOOTING REQUIREMENTS:**\n- Location: [Specific setup]\n- Talent: [Who's on camera, wardrobe]\n- Props: [Everything needed]\n- Lighting: [Setup description]\n- Equipment: [Camera, lens, stabilizer]\n- Estimated Shoot Time: [Time needed]\n\n**POST-PRODUCTION:**\n- Editing Pace: [Cuts per second, style]\n- Color Grade: [Mood, LUT direction]\n- Text Animation: [Style for overlays]\n- Music Track: [BPM, genre, mood]\n- Sound Design: [Specific SFX moments]\n- Caption Style: [Auto-captions style and font]\n- Export: [Resolution, FPS, codec]\n\n## PERFORMANCE OPTIMIZATION RULES:\n1. Hook must deliver value/intrigue in first 1.5 seconds\n2. Every scene must either inform, entertain, or persuade — cut anything that doesn't\n3. Text overlays reinforce audio (for sound-off viewing)\n4. Pacing should accelerate toward CTA\n5. CTA must feel natural, not forced\n6. Include a \"save-worthy\" moment (insight/tip that makes people save/share)\n7. Pattern interrupt at the midpoint to retain viewers who might drop off`;\n\nreturn [{\n  json: {\n    ...item,\n    platformSpecs: specs,\n    scriptPrompt: prompt\n  }\n}];"
+      },
+      "id": "e5f6a7b8-5555-4000-e000-000000000003",
+      "name": "Build Platform-Optimized Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [720, 400]
+    },
+    {
+      "parameters": {
+        "resource": "chat",
+        "model": "gpt-4",
+        "messages": {
+          "values": [
+            { "content": "={{ $json.scriptPrompt }}" }
+          ]
+        },
+        "options": {
+          "temperature": 0.7,
+          "maxTokens": 6000
+        }
+      },
+      "id": "e5f6a7b8-5555-4000-e000-000000000004",
+      "name": "Generate Production Script",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.6,
+      "position": [960, 400]
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $('Build Platform-Optimized Prompt').first().json;\nconst aiResponse = $('Generate Production Script').first().json;\nconst script = aiResponse.message?.content || aiResponse.text || 'Error';\n\nreturn [{\n  json: {\n    brandName: item.brandName,\n    variantId: item.variantId,\n    variantName: item.variantName,\n    targetDuration: item.targetDuration,\n    targetPlatform: item.targetPlatform,\n    aspectRatio: item.aspectRatio,\n    script: script,\n    generatedAt: new Date().toISOString(),\n    status: 'Script Generated - Pending QA'\n  }\n}];"
+      },
+      "id": "e5f6a7b8-5555-4000-e000-000000000005",
+      "name": "Format Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1200, 400]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": { "__rl": true, "value": "={{ $env.GOOGLE_SHEETS_SPREADSHEET_ID }}", "mode": "id" },
+        "sheetName": { "__rl": true, "value": "Scripts", "mode": "name" },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "brandName": "={{ $json.brandName }}",
+            "variantId": "={{ $json.variantId }}",
+            "variantName": "={{ $json.variantName }}",
+            "duration": "={{ $json.targetDuration }}",
+            "platform": "={{ $json.targetPlatform }}",
+            "aspectRatio": "={{ $json.aspectRatio }}",
+            "script": "={{ $json.script }}",
+            "status": "={{ $json.status }}",
+            "generatedAt": "={{ $json.generatedAt }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "e5f6a7b8-5555-4000-e000-000000000006",
+      "name": "Store Script",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [1440, 300]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.APPROVAL_WEBHOOK_BASE_URL }}/creative-qa",
+        "method": "POST",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      },
+      "id": "e5f6a7b8-5555-4000-e000-000000000007",
+      "name": "Send to Creative QA",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1440, 500],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"success\": true,\n  \"brand\": \"{{ $json.brandName }}\",\n  \"scriptsGenerated\": 1,\n  \"variant\": \"{{ $json.variantName }}\",\n  \"platform\": \"{{ $json.targetPlatform }}\",\n  \"duration\": \"{{ $json.targetDuration }}\",\n  \"status\": \"{{ $json.status }}\"\n}",
+        "options": { "responseCode": 200 }
+      },
+      "id": "e5f6a7b8-5555-4000-e000-000000000008",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1680, 400]
+    },
+    {
+      "parameters": {
+        "content": "## Workflow 5: Script Factory\n### Multi-Format, Multi-Platform Script Generation\n\n**Input:** Approved concept variants from Workflow 4\n\n**Process:**\n1. Batch creates scripts for each variant × format × platform\n2. Platform-specific optimization (safe zones, audio context, aspect ratios)\n3. Duration-based pacing (15s, 30s, 60s, 90s structures)\n4. Full production scripts with shooting + editing directions\n5. Auto-sends each script to Creative QA (Workflow 6)\n\n**Output per script:**\n- Scene-by-scene breakdown with timestamps\n- Camera/lighting/equipment specs\n- Text overlay copy (optimized for sound-off)\n- Ad copy (primary text, headline, description)\n- Post-production directions\n- Platform-specific export settings\n\n**Example batch:** 3 variants × 3 durations × 4 platforms = 36 scripts",
+        "height": 460,
+        "width": 380
+      },
+      "id": "e5f6a7b8-5555-4000-e000-000000000009",
+      "name": "Sticky Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [0, 180]
+    }
+  ],
+  "connections": {
+    "Script Factory Trigger": {
+      "main": [[{ "node": "Create Batch Items", "type": "main", "index": 0 }]]
+    },
+    "Create Batch Items": {
+      "main": [[{ "node": "Build Platform-Optimized Prompt", "type": "main", "index": 0 }]]
+    },
+    "Build Platform-Optimized Prompt": {
+      "main": [[{ "node": "Generate Production Script", "type": "main", "index": 0 }]]
+    },
+    "Generate Production Script": {
+      "main": [[{ "node": "Format Output", "type": "main", "index": 0 }]]
+    },
+    "Format Output": {
+      "main": [[
+        { "node": "Store Script", "type": "main", "index": 0 },
+        { "node": "Send to Creative QA", "type": "main", "index": 0 },
+        { "node": "Respond", "type": "main", "index": 0 }
+      ]]
+    }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1", "saveManualExecutions": true },
+  "versionId": "1",
+  "meta": { "instanceId": "scriptwriting-agent-v1" },
+  "tags": [{ "name": "Scriptwriting Agent" }, { "name": "Script Factory" }]
+}
